@@ -1,0 +1,145 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: thundering-herd-postgres
+    environment:
+      POSTGRES_DB: thundering_herd_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thundering_herd_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: thundering-herd-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    command: redis-server --appendonly yes
+
+  # Backend Before Fix (No Cache)
+  backend-before-fix:
+    build:
+      context: ./backend-before-fix
+      dockerfile: Dockerfile
+    container_name: thundering-herd-backend-before
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thundering_herd_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Backend Cache Solution (With Redis Cache and Distributed Locking)
+  backend-cache-solution:
+    build:
+      context: ./backend-cache-solution
+      dockerfile: Dockerfile
+    container_name: thundering-herd-backend-cache
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thundering_herd_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Backend Request Coalescing (No Cache, Request Deduplication)
+  backend-request-coalescing:
+    build:
+      context: ./backend-request-coalescing
+      dockerfile: Dockerfile
+    container_name: thundering-herd-backend-coalescing
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thundering_herd_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: thundering-herd-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_API_URL_BEFORE: http://localhost:8080/api
+      REACT_APP_API_URL_CACHE: http://localhost:8081/api
+      REACT_APP_API_URL_COALESCING: http://localhost:8082/api
+    depends_on:
+      - backend-before-fix
+      - backend-cache-solution
+      - backend-request-coalescing
+    networks:
+      - thundering-herd-network
+
+networks:
+  thundering-herd-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
