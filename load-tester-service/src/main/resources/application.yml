@@ -1,0 +1,36 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: load-tester-service
+  main:
+    allow-circular-references: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.demo.loadtester: DEBUG
+    org.springframework.web: INFO
+    reactor.netty: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+load-tester:
+  default:
+    concurrent-users: 10
+    duration-seconds: 30
+    timeout-seconds: 30
+    rate-limit-per-second: 100
+  max:
+    concurrent-users: 1000
+    duration-seconds: 300
+    rate-limit-per-second: 1000

@@ -13,6 +13,7 @@ const LoadTestPanel: React.FC<LoadTestPanelProps> = ({ backendUrl }) => {
   const [isBackendTestRunning, setIsBackendTestRunning] = useState(false);
   const [results, setResults] = useState<LoadTestResult[]>([]);
   const [backendTestResult, setBackendTestResult] = useState<any>(null);
+  const [loadTesterHealthy, setLoadTesterHealthy] = useState<boolean | null>(null);
   const [requestCount, setRequestCount] = useState(100);
   const [userId, setUserId] = useState(1);
   const [useAsyncEndpoint, setUseAsyncEndpoint] = useState(false);
@@ -28,6 +29,19 @@ const LoadTestPanel: React.FC<LoadTestPanelProps> = ({ backendUrl }) => {
 
   // Check if this is the request coalescing backend
   const isRequestCoalescingBackend = backendUrl.includes('8082');
+
+  // Check Load Tester Service health on component mount
+  useEffect(() => {
+    const checkLoadTesterHealth = async () => {
+      try {
+        const healthy = await ApiService.checkLoadTesterHealth();
+        setLoadTesterHealthy(healthy);
+      } catch (error) {
+        setLoadTesterHealthy(false);
+      }
+    };
+    checkLoadTesterHealth();
+  }, []);
 
   // Debug effect to monitor results changes
   useEffect(() => {
@@ -133,29 +147,35 @@ const LoadTestPanel: React.FC<LoadTestPanelProps> = ({ backendUrl }) => {
     });
     
     try {
-      // Set the backend URL for the test
-      ApiService.setBackendUrl(backendUrl);
-      
-      // Reset metrics first if this is the coalescing backend
-      if (isRequestCoalescingBackend) {
-        try {
-          await ApiService.resetMetrics();
-          console.log('Metrics reset successfully');
-        } catch (error) {
-          console.warn('Could not reset metrics:', error);
-        }
+      // Determine backend type from URL
+      let backendType: string;
+      if (backendUrl.includes('8080')) {
+        backendType = 'no-cache';
+      } else if (backendUrl.includes('8081')) {
+        backendType = 'simple-cache';
+      } else if (backendUrl.includes('8082')) {
+        backendType = 'request-coalescing';
+      } else {
+        throw new Error('Unknown backend URL: ' + backendUrl);
       }
+
+      console.log(`Running Load Tester Service test for ${backendType} backend`);
       
-      // Run the backend load test (server-side concurrency)
-      const testResult = await ApiService.performBackendLoadTest(userId, requestCount);
+      // Use Load Tester Service to test the current backend
+      const testResult = await ApiService.testBackendViaLoadTester(
+        backendType, 
+        Math.min(requestCount, 100), // Cap at 100 for safety
+        30, // 30 second duration
+        userId
+      );
+      
       setBackendTestResult(testResult);
-      
-      console.log('Backend load test result:', testResult);
+      console.log('Load Tester Service test result:', testResult);
       
     } catch (error) {
-      console.error('Backend load test failed:', error);
+      console.error('Load Tester Service test failed:', error);
       setBackendTestResult({
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : 'Load Tester Service test failed. Make sure the Load Tester Service is running on port 8090.',
         success: false
       });
     } finally {
@@ -292,26 +312,32 @@ const LoadTestPanel: React.FC<LoadTestPanelProps> = ({ backendUrl }) => {
           {isRunning ? 'Running Test...' : 'Run Frontend Load Test'}
         </button>
         
-        {isRequestCoalescingBackend && (
-          <div className="backend-test-section">
-            <h4>Backend Load Test</h4>
-            <p className="backend-test-description">
-              Run server-side concurrent load test to validate request coalescing efficiency
-            </p>
+        <div className="backend-test-section">
+          <h4>Backend Load Test (Load Tester Service)</h4>
+          <div className="load-tester-status">
+            <span className={`status-indicator ${loadTesterHealthy ? 'healthy' : 'unhealthy'}`}>
+              {loadTesterHealthy ? '🟢' : '🔴'}
+            </span>
+            <span>Load Tester Service: {loadTesterHealthy ? 'Healthy' : 'Unhealthy'}</span>
+          </div>
+          <p className="backend-test-description">
+            Run comprehensive load test using the dedicated Load Tester Service microservice
+          </p>
+          {isRequestCoalescingBackend && (
             <div className="browser-limitation-warning">
               <strong>⚠️ Note:</strong> Browser-based frontend tests above may not demonstrate true request coalescing 
               due to browser connection limits (typically 6-8 concurrent connections per domain). 
               Use this backend load test or the command-line scripts for accurate coalescing validation.
             </div>
-            <button 
-              onClick={runBackendLoadTest} 
-              disabled={isRunning || isBackendTestRunning}
-              className="run-test-btn backend-test-btn"
-            >
-              {isBackendTestRunning ? 'Running Backend Test...' : 'Run Backend Load Test'}
-            </button>
-          </div>
-        )}
+          )}
+          <button 
+            onClick={runBackendLoadTest} 
+            disabled={isRunning || isBackendTestRunning || !loadTesterHealthy}
+            className="run-test-btn backend-test-btn"
+          >
+            {isBackendTestRunning ? 'Running Backend Test...' : 'Run Backend Load Test'}
+          </button>
+        </div>
         
         {(results.length > 0 || backendTestResult) && (
           <button 

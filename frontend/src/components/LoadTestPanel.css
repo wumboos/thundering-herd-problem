@@ -586,3 +586,32 @@
   padding: 8px;
   border-radius: 4px;
 }
+
+/* Load Tester Service Status */
+.load-tester-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  border: 1px solid #e9ecef;
+}
+
+.status-indicator {
+  font-size: 12px;
+}
+
+.status-indicator.healthy {
+  color: #28a745;
+}
+
+.status-indicator.unhealthy {
+  color: #dc3545;
+}
+
+.load-tester-status span:last-child {
+  font-size: 14px;
+  font-weight: 500;
+}

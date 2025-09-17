@@ -137,6 +137,39 @@ class ApiService {
       return false;
     }
   }
+
+  // Load Tester Service Integration
+  private loadTesterBaseUrl = 'http://localhost:8090';
+
+  // Test specific backend via Load Tester Service
+  async testBackendViaLoadTester(backend: string, concurrentUsers: number = 10, durationSeconds: number = 30, userId: number = 1): Promise<any> {
+    const endpointMap: {[key: string]: string} = {
+      'no-cache': '/load-test/test-no-cache',
+      'simple-cache': '/load-test/test-simple-cache', 
+      'request-coalescing': '/load-test/test-request-coalescing'
+    };
+
+    const endpoint = endpointMap[backend];
+    if (!endpoint) {
+      throw new Error(`Unknown backend type: ${backend}`);
+    }
+
+    const response = await axios.post(`${this.loadTesterBaseUrl}${endpoint}`, null, {
+      params: { concurrentUsers, durationSeconds, userId },
+      timeout: (durationSeconds + 30) * 1000 // Add buffer to timeout
+    });
+    return response.data;
+  }
+
+  // Check Load Tester Service health
+  async checkLoadTesterHealth(): Promise<boolean> {
+    try {
+      await axios.get(`${this.loadTesterBaseUrl}/load-test/health`, { timeout: 5000 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 export default new ApiService();

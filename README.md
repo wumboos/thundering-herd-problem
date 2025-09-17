@@ -15,14 +15,36 @@ The thundering herd problem occurs when multiple requests simultaneously try to 
 
 ```
 📦 thundering-herd-problem
-├── 🌐 frontend/              # React TypeScript app
-├── 🚫 backend-before-fix/    # Spring Boot without caching (Port 8080)
-├── ✅ backend-after-fix/     # Spring Boot with Redis caching (Port 8081)
-├── 🗄️ database/             # PostgreSQL schema and sample data
-├── 🐳 docker-compose.yml    # Full Docker setup
-├── 🐳 docker-compose.dev.yml # Development setup (DB + Redis only)
-└── 📖 README.md             # This file
+├── 🌐 frontend/                    # React TypeScript app
+├── 🚫 backend-before-fix/          # Spring Boot without caching (Port 8080)
+├── ✅ backend-cache-solution/      # Spring Boot with Redis cache (Port 8081)
+├── ⚡ backend-request-coalescing/  # Spring Boot with request deduplication (Port 8082)
+├── 🧪 load-tester-service/        # Microservice for load testing (Port 8090)
+├── 🗄️ database/                   # PostgreSQL schema and sample data
+├── 🐳 docker-compose.yml          # Full Docker setup
+├── 🐳 docker-compose.dev.yml      # Development setup (DB + Redis only)
+└── 📖 README.md                   # This file
 ```
+
+## 🧪 Load Tester Service
+
+The project includes a dedicated **Load Tester Service** (Port 8090) that provides:
+
+- **Configurable Load Testing**: Test any HTTP endpoint with customizable parameters
+- **Real-time Metrics**: Track response times, success rates, and throughput
+- **Multiple Test Strategies**: Sync/async execution, rate limiting, timeout control
+- **Thundering Herd Integration**: Pre-configured endpoints for testing all three backends
+- **Performance Analysis**: Detailed statistics including P50, P95, P99 response times
+- **Error Analysis**: Categorized error reporting and failure analysis
+
+### Load Tester Features:
+- ✅ Concurrent user simulation (1-1000 users)
+- ✅ Duration-based testing (1-300 seconds)
+- ✅ Rate limiting (1-1000 requests/second)
+- ✅ Custom HTTP headers and request bodies
+- ✅ Response time percentile analysis
+- ✅ Real-time test monitoring
+- ✅ Test cancellation and status tracking
 
 ## 🛠️ Technology Stack
 
@@ -65,23 +87,37 @@ The thundering herd problem occurs when multiple requests simultaneously try to 
    ./mvnw spring-boot:run
    ```
 
-3. **Start Backend (After Fix) - Port 8081:**
+3. **Start Backend (Cache Solution) - Port 8081:**
    ```bash
-   cd backend-after-fix
+   cd backend-cache-solution
    ./mvnw spring-boot:run
    ```
 
-4. **Start Frontend - Port 3000:**
+4. **Start Backend (Request Coalescing) - Port 8082:**
+   ```bash
+   cd backend-request-coalescing
+   ./mvnw spring-boot:run
+   ```
+
+5. **Start Load Tester Service - Port 8090:**
+   ```bash
+   cd load-tester-service
+   ./mvnw spring-boot:run
+   ```
+
+6. **Start Frontend - Port 3000:**
    ```bash
    cd frontend
    npm install
    npm start
    ```
 
-5. **Open your browser:**
+7. **Open your browser:**
    - Frontend: http://localhost:3000
    - Backend Before Fix: http://localhost:8080/api/health
-   - Backend After Fix: http://localhost:8081/api/health
+   - Backend Cache Solution: http://localhost:8081/api/health
+   - Backend Request Coalescing: http://localhost:8082/api/health
+   - Load Tester Service: http://localhost:8090/api/v1/load-test/health
 
 ### Option 2: Full Docker Setup
 
@@ -362,6 +398,80 @@ curl http://localhost:8080/actuator/metrics/jvm.threads.live
 - **Backend After Fix:** Check console output or `backend-after-fix/logs/`
 - **Frontend:** Browser developer console
 - **Docker:** `docker logs <container-name>`
+
+## 🧪 Using the Load Tester Service
+
+The Load Tester Service provides comprehensive load testing capabilities for all backends:
+
+### Quick Start Testing
+
+1. **Test all backends with one command:**
+   ```bash
+   cd load-tester-service
+   ./test-load-tester.sh  # Linux/Mac
+   # or
+   test-load-tester.bat   # Windows
+   ```
+
+2. **Test specific backends:**
+   ```bash
+   # Test no-cache backend (demonstrates thundering herd)
+   curl -X POST "http://localhost:8090/api/v1/load-test/test-no-cache?concurrentUsers=100&durationSeconds=30"
+   
+   # Test cache solution backend (shows improvement)
+   curl -X POST "http://localhost:8090/api/v1/load-test/test-simple-cache?concurrentUsers=100&durationSeconds=30"
+   
+   # Test request coalescing backend (best performance)
+   curl -X POST "http://localhost:8090/api/v1/load-test/test-request-coalescing?concurrentUsers=100&durationSeconds=30"
+   ```
+
+### Custom Load Testing
+
+```bash
+# Custom load test with detailed configuration
+curl -X POST "http://localhost:8090/api/v1/load-test/start" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "targetUrl": "http://localhost:8081/api/transactions/1",
+    "httpMethod": "GET",
+    "concurrentUsers": 50,
+    "durationSeconds": 60,
+    "timeoutSeconds": 30,
+    "rateLimitPerSecond": 100,
+    "testName": "Cache Solution Load Test",
+    "description": "Testing cache performance under load"
+  }'
+```
+
+### Monitoring and Analysis
+
+```bash
+# Check active tests
+curl "http://localhost:8090/api/v1/load-test/active"
+
+# Get test results (replace {testId} with actual test ID)
+curl "http://localhost:8090/api/v1/load-test/status/{testId}"
+
+# Cancel running test
+curl -X DELETE "http://localhost:8090/api/v1/load-test/cancel/{testId}"
+```
+
+### Load Tester Features
+
+- **Performance Metrics:** Response times, throughput, success rates
+- **Percentile Analysis:** P50, P95, P99 response time analysis
+- **Error Analysis:** Detailed error categorization and reporting
+- **Rate Limiting:** Configurable request rate to prevent overwhelming
+- **Async/Sync Testing:** Choose between immediate or blocking execution
+- **Real-time Monitoring:** Track test progress and results
+
+### Expected Results
+
+| Backend | Concurrent Users | Success Rate | Avg Response Time | Database Hits |
+|---------|------------------|--------------|-------------------|---------------|
+| No Cache (8080) | 100 | ~60-80% | 2000-5000ms | ~100 (thundering herd) |
+| Cache Solution (8081) | 100 | ~95-99% | 50-200ms | ~1-2 (cache miss only) |
+| Request Coalescing (8082) | 100 | ~95-99% | 100-300ms | ~1 (single computation) |
 
 ## 🎓 Learning Objectives
 

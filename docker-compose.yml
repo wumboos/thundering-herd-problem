@@ -115,6 +115,29 @@ services:
       retries: 3
       start_period: 60s
 
+  # Load Tester Service
+  load-tester-service:
+    build:
+      context: ./load-tester-service
+      dockerfile: Dockerfile
+    container_name: thundering-herd-load-tester
+    ports:
+      - "8090:8090"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      - backend-before-fix
+      - backend-cache-solution
+      - backend-request-coalescing
+    networks:
+      - thundering-herd-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/api/v1/load-test/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
   # React Frontend
   frontend:
     build:
@@ -127,10 +150,12 @@ services:
       REACT_APP_API_URL_BEFORE: http://localhost:8080/api
       REACT_APP_API_URL_CACHE: http://localhost:8081/api
       REACT_APP_API_URL_COALESCING: http://localhost:8082/api
+      REACT_APP_LOAD_TESTER_URL: http://localhost:8090/api/v1
     depends_on:
       - backend-before-fix
       - backend-cache-solution
       - backend-request-coalescing
+      - load-tester-service
     networks:
       - thundering-herd-network
 
